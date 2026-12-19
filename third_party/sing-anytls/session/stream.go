@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/anytls/sing-anytls/pipe"
+	"github.com/sagernet/sing/common/buf"
 )
 
 // Stream implements net.Conn
@@ -49,18 +50,50 @@ func (s *Stream) Read(b []byte) (n int, err error) {
 	return
 }
 
-// Write implements net.Conn
-func (s *Stream) Write(b []byte) (n int, err error) {
+func (s *Stream) checkWrite() error {
 	select {
 	case <-s.writeDeadline.Wait():
-		return 0, os.ErrDeadlineExceeded
+		return os.ErrDeadlineExceeded
 	default:
 	}
 	if closed := s.dieErr.Load(); closed != nil {
-		return 0, *closed
+		return *closed
 	}
-	n, err = s.sess.writeDataFrame(s.id, b)
-	return
+	return nil
+}
+
+// Write implements net.Conn. The caller retains ownership of b.
+func (s *Stream) Write(b []byte) (int, error) {
+	if err := s.checkWrite(); err != nil {
+		return 0, err
+	}
+	return s.sess.writeDataFrames(s.id, b)
+}
+
+// FrontHeadroom lets sing reserve the PSH header inside its read buffer.
+// Keep client read sizes unchanged for the padding scheme.
+func (s *Stream) FrontHeadroom() int {
+	if s.sess.isClient {
+		return 0
+	}
+	return headerOverHeadSize
+}
+
+// WriteBuffer consumes the buffer, including on error. A normal server write
+// can prepend the header in place and pass the entire frame to TLS once.
+func (s *Stream) WriteBuffer(buffer *buf.Buffer) error {
+	defer buffer.Release()
+	if s.sess.isClient || buffer.Start() < headerOverHeadSize || buffer.Len() > maxFramePayload {
+		_, err := s.Write(buffer.Bytes())
+		return err
+	}
+	if err := s.checkWrite(); err != nil {
+		return err
+	}
+	size := buffer.Len()
+	putDataHeader(buffer.ExtendHeader(headerOverHeadSize), s.id, size)
+	_, err := s.sess.writeConn(buffer.Bytes())
+	return err
 }
 
 // Close implements net.Conn

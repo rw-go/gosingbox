@@ -418,21 +418,35 @@ func (s *Session) streamClosed(sid uint32) error {
 	return err
 }
 
-func (s *Session) writeDataFrame(sid uint32, data []byte) (int, error) {
-	dataLen := len(data)
+const maxFramePayload = 1<<16 - 1
 
-	buffer := buf.NewSize(dataLen + headerOverHeadSize)
-	buffer.WriteByte(cmdPSH)
-	binary.BigEndian.PutUint32(buffer.Extend(4), sid)
-	binary.BigEndian.PutUint16(buffer.Extend(2), uint16(dataLen))
-	buffer.Write(data)
-	_, err := s.writeConn(buffer.Bytes())
-	buffer.Release()
-	if err != nil {
-		return 0, err
+func putDataHeader(header []byte, sid uint32, size int) {
+	header[0] = cmdPSH
+	binary.BigEndian.PutUint32(header[1:5], sid)
+	binary.BigEndian.PutUint16(header[5:7], uint16(size))
+}
+
+func (s *Session) writeDataFrames(sid uint32, data []byte) (int, error) {
+	// Keep fragments of one Write contiguous with respect to other writers.
+	buffer := buf.NewSize(headerOverHeadSize + min(len(data), maxFramePayload))
+	defer buffer.Release()
+	frame := buffer.Extend(buffer.Cap())
+	s.connLock.Lock()
+	defer s.connLock.Unlock()
+	written := 0
+	for {
+		size := min(len(data), maxFramePayload)
+		putDataHeader(frame, sid, size)
+		copy(frame[headerOverHeadSize:], data[:size])
+		if _, err := s.writeConnLocked(frame[:headerOverHeadSize+size]); err != nil {
+			return written, err
+		}
+		written += size
+		data = data[size:]
+		if len(data) == 0 {
+			return written, nil
+		}
 	}
-
-	return dataLen, nil
 }
 
 func (s *Session) writeControlFrame(frame frame) (int, error) {
@@ -458,10 +472,13 @@ func (s *Session) writeControlFrame(frame frame) (int, error) {
 	return dataLen, nil
 }
 
-func (s *Session) writeConn(b []byte) (n int, err error) {
+func (s *Session) writeConn(b []byte) (int, error) {
 	s.connLock.Lock()
 	defer s.connLock.Unlock()
+	return s.writeConnLocked(b)
+}
 
+func (s *Session) writeConnLocked(b []byte) (n int, err error) {
 	if s.buffering {
 		s.buffer = slices.Concat(s.buffer, b)
 		return len(b), nil
@@ -486,7 +503,7 @@ func (s *Session) writeConn(b []byte) (n int, err error) {
 					}
 				}
 				if remainPayloadLen > l { // this packet is all payload
-					_, err = s.conn.Write(b[:l])
+					_, err = s.writeChunk(b[:l])
 					if err != nil {
 						return 0, err
 					}
@@ -501,7 +518,7 @@ func (s *Session) writeConn(b []byte) (n int, err error) {
 						binary.BigEndian.PutUint16(padding[5:7], uint16(paddingLen))
 						b = slices.Concat(b, padding)
 					}
-					_, err = s.conn.Write(b)
+					_, err = s.writeChunk(b)
 					if err != nil {
 						return 0, err
 					}
@@ -512,7 +529,7 @@ func (s *Session) writeConn(b []byte) (n int, err error) {
 					padding[0] = cmdWaste
 					binary.BigEndian.PutUint32(padding[1:5], 0)
 					binary.BigEndian.PutUint16(padding[5:7], uint16(l))
-					_, err = s.conn.Write(padding)
+					_, err = s.writeChunk(padding)
 					if err != nil {
 						return 0, err
 					}
@@ -523,7 +540,7 @@ func (s *Session) writeConn(b []byte) (n int, err error) {
 			if len(b) == 0 {
 				return
 			} else {
-				n2, err := s.conn.Write(b)
+				n2, err := s.writeChunk(b)
 				return n + n2, err
 			}
 		} else {
@@ -531,5 +548,13 @@ func (s *Session) writeConn(b []byte) (n int, err error) {
 		}
 	}
 
-	return s.conn.Write(b)
+	return s.writeChunk(b)
+}
+
+func (s *Session) writeChunk(b []byte) (int, error) {
+	n, err := s.conn.Write(b)
+	if err == nil && n != len(b) {
+		err = io.ErrShortWrite
+	}
+	return n, err
 }
