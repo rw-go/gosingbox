@@ -1,8 +1,11 @@
 # syntax=docker/dockerfile:1.7
 
+ARG PACKAGE_VERSION=3.4.6.2
+
 FROM golang:1.26.5-alpine AS build
 
 ARG TARGETARCH
+ARG PACKAGE_VERSION
 ARG NODE_SEMVER=3.4.6
 ARG SINGBOX_VERSION=1.14.10
 ARG GEOCHECK_VERSION=0.3.0-cn
@@ -22,7 +25,7 @@ RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
     --mount=type=cache,target=/root/.cache/go-build,sharing=locked \
     CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} \
     go build -trimpath -tags "with_clash_api,with_v2ray_api,with_utls,with_acme,with_quic" \
-    -ldflags "-s -w -X github.com/rwnode/rwnode-gosingbox/internal/app.NodeVersion=${NODE_SEMVER} -X github.com/sagernet/sing-box/constant.Version=${SINGBOX_VERSION}" \
+    -ldflags "-s -w -X github.com/rwnode/rwnode-gosingbox/internal/app.NodeVersion=${NODE_SEMVER} -X github.com/rwnode/rwnode-gosingbox/internal/app.PackageVersion=${PACKAGE_VERSION} -X github.com/sagernet/sing-box/constant.Version=${SINGBOX_VERSION}" \
     -o /out/gosingbox ./cmd/rw-node-singbox
 
 FROM alpine:3.21 AS geocheck
@@ -47,7 +50,7 @@ RUN --mount=type=cache,target=/var/cache/apk,sharing=locked \
 
 FROM alpine:3.21
 
-ARG PACKAGE_VERSION=3.4.6.1
+ARG PACKAGE_VERSION
 ARG SOURCE_REVISION=unknown
 
 LABEL org.opencontainers.image.title="gosingbox" \

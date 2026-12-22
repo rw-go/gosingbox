@@ -12,8 +12,8 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 GOSN_DIR="$ROOT_DIR"
 OUT_DIR="$ROOT_DIR/dist-go"
 STAGE="$OUT_DIR/stage"
-VER="${GO_NODE_VERSION:-3.4.6.1}"   # package/release identifier (may carry a suffix)
-NODE_SEMVER="${GO_NODE_SEMVER:-3.4.6}" # value reported to the panel (must be bare semver)
+VER="${GO_NODE_VERSION:-3.4.6.2}"   # package name and panel display version
+NODE_SEMVER="${GO_NODE_SEMVER:-3.4.6}" # health-check compatibility version
 SINGBOX_VERSION="${SINGBOX_VERSION:-1.14.10}"
 GEOCHECK_VERSION="${GEOCHECK_VERSION:-v0.3.0-cn}"
 ARCH="${ARCH:-amd64}"
@@ -34,7 +34,7 @@ echo "==> [1/2] build gosingbox (sing-box embedded, static)"
     cd "$GOSN_DIR"
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath \
         -tags "with_clash_api,with_v2ray_api,with_utls,with_acme,with_quic" \
-        -ldflags "-s -w -X github.com/rwnode/rwnode-gosingbox/internal/app.NodeVersion=${NODE_SEMVER} -X github.com/sagernet/sing-box/constant.Version=${SINGBOX_VERSION}" \
+        -ldflags "-s -w -X github.com/rwnode/rwnode-gosingbox/internal/app.NodeVersion=${NODE_SEMVER} -X github.com/rwnode/rwnode-gosingbox/internal/app.PackageVersion=${VER} -X github.com/sagernet/sing-box/constant.Version=${SINGBOX_VERSION}" \
         -o "$STAGE/$PKG_NAME/bin/gosingbox" ./cmd/rw-node-singbox
 )
 chmod +x "$STAGE/$PKG_NAME/bin/gosingbox"

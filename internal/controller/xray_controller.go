@@ -95,7 +95,7 @@ func (x *Xray) writeStartResponse(w http.ResponseWriter, started bool, errMsg st
 		"isStarted":       started,
 		"version":         errOrNil(x.app.Version()),
 		"error":           errOrNil(errMsg),
-		"nodeInformation": map[string]any{"version": app.NodeVersion},
+		"nodeInformation": map[string]any{"version": app.PackageVersion},
 		"system":          sys,
 	}
 	writeJSON(w, http.StatusOK, envelope{Response: resp})

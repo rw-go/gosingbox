@@ -52,7 +52,7 @@ func TestPluginPostStartFollowsCoreLifecycle(t *testing.T) {
 				NodeInformation struct{ Version string }
 			}
 		}
-		if err := json.Unmarshal(rr.Body.Bytes(), &result); err != nil || !result.Response.IsStarted || result.Response.NodeInformation.Version != app.NodeVersion {
+		if err := json.Unmarshal(rr.Body.Bytes(), &result); err != nil || !result.Response.IsStarted || result.Response.NodeInformation.Version != app.PackageVersion {
 			t.Fatalf("start %d: %s", id, rr.Body.String())
 		}
 		timeout := 150 * time.Millisecond

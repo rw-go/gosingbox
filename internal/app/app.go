@@ -28,10 +28,12 @@ import (
 	"github.com/rwnode/rwnode-gosingbox/internal/transpiler"
 )
 
-// NodeVersion is the reported node version (set via ldflags at build time).
-// Must be a bare semver — the panel parses this to decide node compatibility,
-// and a suffix like "-go" is treated as an outdated/unknown version.
+// NodeVersion is the bare semver used by the panel's health-check gate.
 var NodeVersion = "3.4.6"
+
+// PackageVersion is the release identifier displayed by the panel after
+// startup. Release builds set it from the archive or image version.
+var PackageVersion = "3.4.6.2"
 
 // webhookTimeout mirrors the official send-webhook util's WEBHOOK_TIMEOUT_MS.
 const webhookTimeout = 5 * time.Second
