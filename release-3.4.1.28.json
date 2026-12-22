@@ -1,0 +1,36 @@
+{
+  "version": "3.4.1.28",
+  "sourceRevision": "60bfc98a0256b1d5f84e0ce30bedbbcc6de79db7",
+  "githubSourceRevision": "58d33f9d27b21bdb385d8d6b5d73b4f6482443fc",
+  "platform": "linux/amd64",
+  "nodeVersion": "3.4.1",
+  "singboxVersion": "1.14.3",
+  "binaries": {
+    "gosingbox": "d0635c4809ed7ba03ff8f780ed49468a4bb76e1f0dda87c2a6b95de092e5a1b8",
+    "geocheck": "f7994c73780d37d56a21f945431f7986c33360f8b50aaa98f0e2e3fa0a144316",
+    "gosingbox-entrypoint": "fa8a0ebd1fd17221d7d9175e74803a1e3f1cb2bbc3dff8d75436c54a4efa9b87"
+  },
+  "package": "gosingbox-3.4.1.28-linux-amd64.tar.gz",
+  "packageSha256": "b338a91d779656c4953779fae543eaba00618ac6ebeee462b7121040276c86ef",
+  "docker": {
+    "reference": "3.4.1.28",
+    "digest": "sha256:60e3aa73f7cf49a59057e763881104425a2c6d7b68694be74c89ce90ef61d598",
+    "platformDigest": "sha256:f5422b110ddc013f96542342b5d524802f26382d8b064031da68028c5740e953",
+    "configDigest": "sha256:e27b8333aa105183cb208416e07d3586cfa116a24e4b455b3299c077520504f1",
+    "layers": [
+      "sha256:42cc7504d9d5f918d6ca52d96706e7b602c8ffca5b80b1cad44e004e1c69fb70",
+      "sha256:cf22dbeec76a026e8269b8358e88dd89ce3dd3f422743c13a78baacba3b2ce26",
+      "sha256:4c4608d8861402377c77d122f29e921d6ab72c82b0e7bbb88233a77274161a36",
+      "sha256:2ff4e3bf4fd33a641f4a3837ad72c6e4e40fb811654880bb97b154674172c592",
+      "sha256:d9d8312508b8e0526705f550fe7ef2f6bebaa17fc1c6e008986fe81017fcb9ed",
+      "sha256:fee2b786733b4691cb0461ebce35c5be0b8085eca1730cdc5de756c6b5ec8e9e",
+      "sha256:46ed3d48c597f337129209584a9bd9a48f4250ff23df66b83e159f3f52f81729",
+      "sha256:c01c4c2f0af9501e9fa821cf0b40414535f8d368b60f94b1a6f600fed7a5fcf2",
+      "sha256:f279fa41ac0f82be590ce13a24830e47156dd234ba76ff73066717d7d2e4291d",
+      "sha256:d249d6391608a0c3bebb912760f8ab24681993fe99b5f9d9442459046965d1ac",
+      "sha256:9b9bf471497f495267cf250f3b598ea5f341f496b8dd68481c8a2bbc796e37c5",
+      "sha256:134628cad653f04004d971cf9b0dfc921e0c8ffe910b7521d920d86fb0043bfa",
+      "sha256:1e1346c2ffbacffb296420df8f9274693f730b3a1371f86f73631678a9b14d2f"
+    ]
+  }
+}
