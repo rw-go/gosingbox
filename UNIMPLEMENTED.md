@@ -94,8 +94,8 @@ VMess / Trojan / 老式 SS / Hysteria / Hysteria2 及 ws·grpc·xhttp 等传输�
   内置 `user` 字段补丁，无需 build 时单独打 patch）。
 - **preStart cleanupSockets**：`plugin.sync` 缓存 `preStart.cleanupSockets` 配置，在每次
   sing-box (re)start 前清理遗留 unix socket 文件（glob 展开 + socket 类型校验）。
-- **postStart webhook**（官方 3.4.2）：`plugin.sync` 缓存 `postStart.webhook` 配置，每次
-  `xray/start` 成功后异步发送 `service.core_started` webhook（5 秒超时，失败仅告警），
+- **postStart webhook**（官方 3.4.2）：`plugin.sync` 缓存 `postStart.webhook` 配置，首次启动或
+  实际重启内核成功后异步发送 `service.core_started` webhook（5 秒超时，失败仅告警），
   payload 与官方 `PostStartService.sendCoreStartedWebhook` 一致（含 `internals.metadata` 透传）。
 - **SS2022 无感热插拔**：`UpdatableShadowsocksInbound.UpdateUsersByOptions`（fork 补丁），
   用户增删不重启 listener；SS 用户流量并入 v2ray_api `stats.users` 统计。
@@ -107,17 +107,17 @@ VMess / Trojan / 老式 SS / Hysteria / Hysteria2 及 ws·grpc·xhttp 等传输�
   （官方 3.4.0 从 handler contract 删除）。
 - 已对齐官方 **3.4.1**：`add-user` 在 `prevVlessUuid` 存在（UUID 轮换）时，移除旧用户并
   通过 clash_api 断开其现网连接（官方 3.4.1 addUser 的 `DropConnectionsEvent` 逻辑）。
-- 已对齐官方 **3.4.2**：新增 postStart 插件——`plugin.sync` 接受 `postStart` 段并在每次
-  core 成功启动后发送 `service.core_started` webhook（`internals.metadata` 随 `/node/xray/start`
+- 已对齐官方 **3.4.2**：新增 postStart 插件——`plugin.sync` 接受 `postStart` 段并在首次启动或
+  实际重启内核成功后发送 `service.core_started` webhook（`internals.metadata` 随 `/node/xray/start`
   请求透传）；contract 移除 `CipherType.NONE` 枚举值。
 - 已对齐官方 **3.4.3**：官方为纯维护版本（`src/` 与 `libs/` contract 零变更，仅 version
-  bump + Docker 基础镜像 node:24.20→24.22），无代码同步项；`nodeVersion` 基线切换为 3.4.3。
+  bump + Docker 基础镜像 node:24.20→24.22），无代码同步项。
 - 已对齐官方 **3.4.4–3.4.6**：同步官方 3.4.5（`103fb8fc`）新增的 `NFTABLES_TABLE_NAME`
   （默认 `remnanode`，空值/纯空白回退默认，严格校验 `^[A-Za-z_][A-Za-z0-9_-]{0,62}$` 防止
   `nft` 参数/脚本注入）与 `SUPPRESS_DUPLICATE_INSTANCE_WARNING`；3.4.5 的 Xray `routing.script`
   保留项属 Xray 专属能力（记录于上表），3.4.4 与 3.4.6 均为依赖/内核维护版本，无额外 contract 变更。
-- **已知差异·空插件推送清理**：官方收到 `plugin == null` 时 `resetPlugins()` 重置全部插件
-  状态（含 postStart/preStart/connectionDrop 白名单）并停 Xray；gosingbox 仅重建 nft 表，
-  已缓存的 postStart webhook / preStart cleanupSockets / drop 白名单不清空（下次
-  `plugin.sync` 才覆盖）。面板删除插件配置后 webhook 会多发一轮，影响极低，暂按近似实现
-  保留。
+- **3.4.6.1** 上报 `nodeVersion=3.4.6`。面板显式下发 `plugin: null` 会清除启动前清理配置、
+  启动后回调和断连白名单，并重建 nftables 表。无活动插件时返回 `accepted=false`。
+  重建失败时仍撤销缓存，返回 `accepted=false` 并允许重试。与官方停核流程有一处差异，
+  sing-box 没有需要移除的插件路由，清理时保持内核和现有连接运行。
+  相同配置和仅用户变更的热更新均不发送启动回调。

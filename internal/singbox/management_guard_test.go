@@ -45,7 +45,7 @@ func TestManagementGuardOnNativeDirectOutbounds(t *testing.T) {
 			t.Fatal("guard blocked an unrelated address, port or protocol")
 		}
 		mixed := []netip.Addr{public, netip.MustParseAddr("::1")}
-		if _, err := guard.DialParallelNetwork(e.ctx, "tcp", host, mixed, nil, nil, nil, 0); err == nil || !strings.Contains(err.Error(), "reserved") {
+		if _, err := guard.DialParallelNetwork(e.ctx, "tcp", host, mixed, nil, 0); err == nil || !strings.Contains(err.Error(), "reserved") {
 			t.Fatal("mixed DNS answers were not rejected before parallel dial")
 		}
 		if explicit {

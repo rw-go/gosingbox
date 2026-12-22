@@ -46,6 +46,8 @@ func (e *Engine) protectDirectOutbounds(ctx context.Context, options *option.Opt
 	return nil
 }
 
+var _ dialer.ParallelNetworkDialer = (*guardedDirect)(nil)
+
 type guardedDirect struct {
 	*direct.Outbound
 	ports   [2]uint16
@@ -111,11 +113,11 @@ func (d *guardedDirect) DialParallel(ctx context.Context, network string, destin
 	return d.Outbound.DialParallel(ctx, network, destination, addresses)
 }
 
-func (d *guardedDirect) DialParallelNetwork(ctx context.Context, network string, destination M.Socksaddr, addresses []netip.Addr, strategy *C.NetworkStrategy, interfaces, fallback []C.InterfaceType, delay time.Duration) (net.Conn, error) {
+func (d *guardedDirect) DialParallelNetwork(ctx context.Context, network string, destination M.Socksaddr, addresses []netip.Addr, strategy *C.NetworkStrategy, delay time.Duration) (net.Conn, error) {
 	if d.protects(network, destination.Port) {
 		if err := checkManagementAddresses(destination, addresses); err != nil {
 			return nil, err
 		}
 	}
-	return d.Outbound.DialParallelNetwork(ctx, network, destination, addresses, strategy, interfaces, fallback, delay)
+	return d.Outbound.DialParallelNetwork(ctx, network, destination, addresses, strategy, delay)
 }

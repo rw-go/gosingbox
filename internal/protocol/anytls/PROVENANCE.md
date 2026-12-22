@@ -1,6 +1,6 @@
 # Managed AnyTLS adapter
 
-`inbound.go` derives from `protocol/anytls/inbound.go` in `bitbucket.org/rwnode/sing-box-fork v1.14.3-updatable.1`, commit `591115932b1172cf439a189085c530316e1a47b8`. Original file SHA-256: `cd9c302d763f4a7c19efd7caf0cd79c702b54c309cc40d0bea6e3db0760e1d80`. The fork license is retained in this directory.
+`inbound.go` derives from `protocol/anytls/inbound.go` in `bitbucket.org/rwnode/sing-box-fork v1.14.10-updatable.1`, commit `f8823e9b10755499e8033bf9e74b00128ac6b567`. Original file SHA-256: `8297ea354754585d2fbcf91edccb61eccb8316fd9f9a6b57dfbc56cb4781a9b5`. The fork license is retained in this directory.
 
 The embedded engine registers this adapter over the AnyTLS constructor in its own sing-box inbound registry. All other constructors, routing, TLS implementation and option parsing still come from the pinned fork. This keeps the adapter small and buildable in the node repository without publishing or using a machine-specific replacement for the entire sing-box module.
 

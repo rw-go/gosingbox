@@ -1,5 +1,5 @@
 // Package controller implements the panel-facing HTTP endpoint handlers,
-// mirroring the Node.js v3.4.3 controllers where applicable.
+// mirroring the Node.js v3.4.6 controllers where applicable.
 package controller
 
 import (
@@ -68,13 +68,12 @@ func (x *Xray) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := x.app.StartConfig(req.XrayConfig, req.CoreType.WithDefault(), req.Internals.ForceRestart); err != nil {
+	if err := x.app.StartConfigWithMetadata(req.XrayConfig, req.CoreType.WithDefault(), req.Internals.ForceRestart, req.Internals.Metadata); err != nil {
 		x.log.Error("start failed", "error", err)
 		x.writeStartResponse(w, false, err.Error())
 		return
 	}
-	x.log.Info("start: sing-box started successfully")
-	x.app.RunPostStart(req.Internals.Metadata)
+	x.log.Info("start: sing-box configuration applied")
 	x.writeStartResponse(w, true, "")
 }
 

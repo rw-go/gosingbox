@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -9,16 +10,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rwnode/rwnode-gosingbox/internal/nftables"
 	"github.com/rwnode/rwnode-gosingbox/internal/singbox"
 )
 
-func newTestApp() *App {
+func newTestApp(opts ...Option) *App {
 	return New(
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 		singbox.NewEngine(singbox.Options{}),
 		nil,
 		0,
 		false,
+		opts...,
 	)
 }
 
@@ -28,17 +31,17 @@ func TestSyncPluginsCachesPostStartWebhook(t *testing.T) {
 		Enabled: true,
 		Webhook: &PostStartWebhookSpec{Enabled: true, URL: "http://example.test/hook"},
 	}})
-	a.postMu.Lock()
+	a.pluginMu.RLock()
 	webhook := a.postWebhook
-	a.postMu.Unlock()
+	a.pluginMu.RUnlock()
 	if webhook == nil || !webhook.Enabled || webhook.URL != "http://example.test/hook" {
 		t.Fatalf("postStart webhook not cached: %#v", webhook)
 	}
 
 	a.SyncPlugins(PluginSpec{PostStart: &PostStartSpec{Enabled: false}})
-	a.postMu.Lock()
+	a.pluginMu.RLock()
 	webhook = a.postWebhook
-	a.postMu.Unlock()
+	a.pluginMu.RUnlock()
 	if webhook != nil {
 		t.Fatalf("disabled postStart must clear the webhook: %#v", webhook)
 	}
@@ -105,5 +108,42 @@ func TestRunPostStartSkipsWhenDisabled(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	if called {
 		t.Fatal("webhook must not fire when disabled")
+	}
+}
+
+func TestResetPluginsClearsCachedEffectsEvenOnFirewallFailure(t *testing.T) {
+	fail := false
+	a := newTestApp(WithNftablesOptions(nftables.WithCommandRunner(func(args ...string) ([]byte, error) {
+		if fail {
+			return nil, errors.New("nft failed")
+		}
+		return nil, nil
+	})))
+	t.Cleanup(a.Stop)
+	const ip = "192.0.2.12"
+	config := PluginSpec{
+		PreStart:       &PreStartSpec{Enabled: true, CleanupSockets: &CleanupSocketsSpec{Enabled: true}},
+		PostStart:      &PostStartSpec{Enabled: true, Webhook: &PostStartWebhookSpec{Enabled: true, URL: "http://example.test/hook"}},
+		ConnectionDrop: &ConnectionDropSpec{Enabled: true, WhitelistIPs: []string{ip}},
+	}
+	if a.ResetPlugins() {
+		t.Fatal("empty reset accepted without active plugin")
+	}
+	if !a.SyncPlugins(config) || !a.isIgnoredIP(ip) || a.preCleanup == nil || a.postWebhook == nil {
+		t.Fatal("plugin was not applied")
+	}
+	fail = true
+	if a.ResetPlugins() {
+		t.Fatal("firewall failure reported as success")
+	}
+	if a.preCleanup != nil || a.postWebhook != nil || a.isIgnoredIP(ip) || !a.isIgnoredIP("127.0.0.1") {
+		t.Fatal("incorrect state after failed cleanup")
+	}
+	fail = false
+	if !a.ResetPlugins() || a.ResetPlugins() {
+		t.Fatal("expected one successful cleanup retry")
+	}
+	if !a.SyncPlugins(config) || !a.ResetPlugins() || a.preCleanup != nil || a.postWebhook != nil || a.isIgnoredIP(ip) {
+		t.Fatal("re-enable/reset failed")
 	}
 }

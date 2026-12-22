@@ -1,6 +1,6 @@
 # 节点能力扩展 v1
 
-这是本项目在官方 Node contract 3.4.1 外增加的通信扩展。已完成格式判别、能力查询，以及[按入站用户管理和 AnyTLS 内核适配](user-lifecycle.md)；[原生配置入口](native-config.md)现已接通；配套修改版 Panel 已接通 Profile、权限、用户下发和 AnyTLS 订阅业务流程。
+这是本项目在官方 Node contract 3.4.6 外增加的通信扩展。已完成格式判别、能力查询，以及[按入站用户管理和 AnyTLS 内核适配](user-lifecycle.md)；[原生配置入口](native-config.md)现已接通；配套修改版 Panel 已接通 Profile、权限、用户下发和 AnyTLS 订阅业务流程。
 
 ## 能力查询
 

@@ -1,11 +1,11 @@
 module github.com/sagernet/sing-shadowsocks2
 
-go 1.25.0
+go 1.26.0
 
 require (
-	github.com/sagernet/sing v0.9.7-0.20260929150544-0ad23b637bd4
+	github.com/sagernet/sing v0.9.7-0.20261215065025-7151e5119da6
 	golang.org/x/crypto v0.55.0
-	golang.org/x/sys v0.47.0
+	golang.org/x/sys v0.49.0
 	lukechampine.com/blake3 v1.3.0
 )
 

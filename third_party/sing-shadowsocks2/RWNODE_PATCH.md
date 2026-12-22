@@ -1,7 +1,7 @@
 # SS2022 TCP receive path
 
 The node uses the client module from `github.com/sagernet/sing-shadowsocks2`
-at `v0.2.2-0.20260929152114-a69d1086332b` with local patch `rwnode.1`.
+at `v0.2.2-0.20261130040933-46f0d2cda3d6` with local patch `rwnode.2`.
 [UPSTREAM.json](UPSTREAM.json) records the original module checksum and file
 hashes. The upstream Go sources, README and [license](LICENSE) are included.
 The nested module pins the same runtime dependencies used by gosingbox.

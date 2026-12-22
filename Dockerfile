@@ -3,8 +3,8 @@
 FROM golang:1.26.5-alpine AS build
 
 ARG TARGETARCH
-ARG NODE_SEMVER=3.4.1
-ARG SINGBOX_VERSION=1.14.3
+ARG NODE_SEMVER=3.4.6
+ARG SINGBOX_VERSION=1.14.10
 ARG GEOCHECK_VERSION=0.3.0-cn
 
 WORKDIR /src
@@ -47,7 +47,7 @@ RUN --mount=type=cache,target=/var/cache/apk,sharing=locked \
 
 FROM alpine:3.21
 
-ARG PACKAGE_VERSION=3.4.1.28
+ARG PACKAGE_VERSION=3.4.6.1
 ARG SOURCE_REVISION=unknown
 
 LABEL org.opencontainers.image.title="gosingbox" \

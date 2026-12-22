@@ -31,7 +31,7 @@ import (
 // NodeVersion is the reported node version (set via ldflags at build time).
 // Must be a bare semver — the panel parses this to decide node compatibility,
 // and a suffix like "-go" is treated as an outdated/unknown version.
-var NodeVersion = "3.4.1"
+var NodeVersion = "3.4.6"
 
 // webhookTimeout mirrors the official send-webhook util's WEBHOOK_TIMEOUT_MS.
 const webhookTimeout = 5 * time.Second
@@ -67,17 +67,13 @@ type App struct {
 	logLevel        string
 	allowedCertDirs []string
 
-	// preStart cleanupSockets config from the last plugin sync.
-	preMu      sync.Mutex
-	preCleanup *CleanupSocketsSpec
-	// postStart webhook config from the last plugin sync (fires
-	// service.core_started after every successful core start).
-	postMu      sync.Mutex
-	postWebhook *PostStartWebhookSpec
-	// connection-drop whitelist from the last plugin sync (drop-ips / drop-users
-	// skip whitelisted and default-ignored source IPs, mirroring the official
-	// connection-drop state).
-	dropMu        sync.Mutex
+	// Serialize complete plugin pushes, including nft operations. Readers only
+	// take pluginMu while looking up the current in-memory snapshot.
+	pluginSyncMu  sync.Mutex
+	pluginActive  bool
+	pluginMu      sync.RWMutex
+	preCleanup    *CleanupSocketsSpec
+	postWebhook   *PostStartWebhookSpec
 	dropWhitelist map[string]struct{}
 }
 
@@ -176,6 +172,12 @@ func (a *App) StartWithForce(raw []byte, force bool) error {
 
 // StartConfig dispatches explicit input formats; native input never enters the transpiler.
 func (a *App) StartConfig(raw []byte, format contract.ConfigFormat, force bool) error {
+	return a.StartConfigWithMetadata(raw, format, force, nil)
+}
+
+// StartConfigWithMetadata only emits a core_started event when the request
+// actually starts a new core. A hot refresh preserves the current instance.
+func (a *App) StartConfigWithMetadata(raw []byte, format contract.ConfigFormat, force bool, metadata json.RawMessage) error {
 	a.configMu.Lock()
 	defer a.configMu.Unlock()
 
@@ -212,7 +214,8 @@ func (a *App) StartConfig(raw []byte, format contract.ConfigFormat, force bool) 
 	if err != nil {
 		return err
 	}
-	if !force && a.state.Format() == format && a.proc.SameBase(prepared) {
+	reuse := !force && a.state.Format() == format && a.proc.SameBase(prepared)
+	if reuse {
 		current, _ := a.state.Snapshot()
 		if err = a.proc.ApplyUsers(users); err != nil {
 			return err
@@ -226,7 +229,13 @@ func (a *App) StartConfig(raw []byte, format contract.ConfigFormat, force bool) 
 		clear(a.pendingRevocations)
 	}
 	a.state.Commit(raw, users, format)
-	return a.flushRevocations()
+	if err := a.flushRevocations(); err != nil {
+		return err
+	}
+	if !reuse {
+		a.RunPostStart(metadata)
+	}
+	return nil
 }
 
 func (a *App) management() nativeconfig.Management {
@@ -812,50 +821,23 @@ func (a *App) NftRecreateTables() bool {
 	return true
 }
 
-// setPreCleanup caches the preStart cleanupSockets config from plugin sync.
-func (a *App) setPreCleanup(spec *CleanupSocketsSpec) {
-	a.preMu.Lock()
-	a.preCleanup = spec
-	a.preMu.Unlock()
-}
-
-// setPostStartWebhook caches the postStart webhook config from plugin sync.
-func (a *App) setPostStartWebhook(spec *PostStartWebhookSpec) {
-	a.postMu.Lock()
-	a.postWebhook = spec
-	a.postMu.Unlock()
-}
-
-// setDropWhitelist replaces the connection-drop whitelist (nil/empty clears it).
-func (a *App) setDropWhitelist(ips []string) {
-	m := make(map[string]struct{}, len(ips))
-	for _, ip := range ips {
-		if ip != "" {
-			m[ip] = struct{}{}
-		}
-	}
-	a.dropMu.Lock()
-	a.dropWhitelist = m
-	a.dropMu.Unlock()
-}
-
 // isIgnoredIP reports whether a source IP is default-ignored or whitelisted.
 func (a *App) isIgnoredIP(ip string) bool {
 	if _, ok := defaultIgnoredIPs[ip]; ok {
 		return true
 	}
-	a.dropMu.Lock()
+	a.pluginMu.RLock()
 	_, ok := a.dropWhitelist[ip]
-	a.dropMu.Unlock()
+	a.pluginMu.RUnlock()
 	return ok
 }
 
 // runPreCleanup executes the preStart cleanupSockets stage before the sing-box
 // (re)start, mirroring the official node's restart sequence.
 func (a *App) runPreCleanup() {
-	a.preMu.Lock()
+	a.pluginMu.RLock()
 	spec := a.preCleanup
-	a.preMu.Unlock()
+	a.pluginMu.RUnlock()
 	if spec == nil || !spec.Enabled {
 		return
 	}
@@ -868,13 +850,13 @@ func (a *App) runPreCleanup() {
 // up, mirroring the official node's RunPostStartCommand. Errors are logged and
 // never fail the start.
 func (a *App) RunPostStart(metadata json.RawMessage) {
-	a.postMu.Lock()
+	a.pluginMu.RLock()
 	webhook := a.postWebhook
-	a.postMu.Unlock()
+	a.pluginMu.RUnlock()
 	if webhook == nil || !webhook.Enabled || webhook.URL == "" {
 		return
 	}
-	if metadata == nil {
+	if len(metadata) == 0 || string(metadata) == "null" {
 		metadata = json.RawMessage("{}")
 	}
 	payload, err := json.Marshal(map[string]any{
@@ -903,7 +885,7 @@ func (a *App) RunPostStart(metadata json.RawMessage) {
 		}
 		defer resp.Body.Close()
 		_, _ = io.Copy(io.Discard, resp.Body)
-		if resp.StatusCode >= 400 {
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			a.logger.Warn("post-start webhook failed", "error", fmt.Sprintf("HTTP %d", resp.StatusCode))
 		}
 	}()
@@ -989,26 +971,54 @@ type ConnectionDropSpec struct {
 // (torrent reports stay empty); the connection-drop whitelist is applied to
 // drop-ips / drop-users-connections.
 func (a *App) SyncPlugins(p PluginSpec) bool {
+	a.pluginSyncMu.Lock()
+	defer a.pluginSyncMu.Unlock()
+	a.pluginActive = true
+	return a.applyPlugins(p)
+}
+
+// ResetPlugins removes cached effects even if nft is unavailable. Keep
+// cleanup retryable after a firewall error. There are no plugin-generated
+// sing-box routes to tear down, so existing connections stay online.
+func (a *App) ResetPlugins() bool {
+	a.pluginSyncMu.Lock()
+	defer a.pluginSyncMu.Unlock()
+	if !a.pluginActive {
+		return false
+	}
+	if !a.applyPlugins(PluginSpec{}) {
+		return false
+	}
+	a.pluginActive = false
+	return true
+}
+
+func (a *App) applyPlugins(p PluginSpec) bool {
 	ok := true
 	var cleanup *CleanupSocketsSpec
 	if p.PreStart != nil && p.PreStart.Enabled {
 		cleanup = p.PreStart.CleanupSockets
 	}
-	a.setPreCleanup(cleanup)
 
 	var postWebhook *PostStartWebhookSpec
 	if p.PostStart != nil && p.PostStart.Enabled {
 		postWebhook = p.PostStart.Webhook
 	}
-	a.setPostStartWebhook(postWebhook)
 
 	sharedMap := a.resolveSharedLists(p.SharedLists)
 
+	var whitelist map[string]struct{}
 	if p.ConnectionDrop != nil && p.ConnectionDrop.Enabled {
-		a.setDropWhitelist(a.resolveIpList(p.ConnectionDrop.WhitelistIPs, sharedMap))
-	} else {
-		a.setDropWhitelist(nil)
+		whitelist = make(map[string]struct{})
+		for _, ip := range a.resolveIpList(p.ConnectionDrop.WhitelistIPs, sharedMap) {
+			if ip != "" {
+				whitelist[ip] = struct{}{}
+			}
+		}
 	}
+	a.pluginMu.Lock()
+	a.preCleanup, a.postWebhook, a.dropWhitelist = cleanup, postWebhook, whitelist
+	a.pluginMu.Unlock()
 
 	if err := a.nft.CreateTable(); err != nil {
 		a.logger.Warn("plugin sync: recreate tables failed", "error", err)

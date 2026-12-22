@@ -50,12 +50,12 @@ type nativeHarness struct {
 	config map[string]any
 }
 
-func newNativeHarness(t *testing.T) *nativeHarness {
+func newNativeHarness(t *testing.T, opts ...app.Option) *nativeHarness {
 	t.Helper()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	e := singbox.NewEngine(singbox.Options{StatsAddr: fmt.Sprintf("127.0.0.1:%d", testutil.Port(t)), ClashAddr: fmt.Sprintf("127.0.0.1:%d", testutil.Port(t)), Logger: logger})
 	s := state.New()
-	a := app.New(logger, e, s, 0, false)
+	a := app.New(logger, e, s, 0, false, opts...)
 	t.Cleanup(a.Stop)
 	mux := http.NewServeMux()
 	NewXray(a, logger).Router(mux)
@@ -541,12 +541,12 @@ func TestNativeRollbackFailureReportsOfflineAndFullPushRecovers(t *testing.T) {
 }
 
 type loopbackACMEServer struct {
-	server    *httptest.Server
-	caCert    *x509.Certificate
-	caKey     *ecdsa.PrivateKey
-	caPEM     []byte
-	serial    atomic.Int64
-	expiring  atomic.Bool
+	server   *httptest.Server
+	caCert   *x509.Certificate
+	caKey    *ecdsa.PrivateKey
+	caPEM    []byte
+	serial   atomic.Int64
+	expiring atomic.Bool
 
 	mu    sync.Mutex
 	certs map[int64][]byte

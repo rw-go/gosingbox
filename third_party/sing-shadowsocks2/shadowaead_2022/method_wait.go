@@ -1,6 +1,8 @@
 package shadowaead_2022
 
 import (
+	"errors"
+
 	"github.com/sagernet/sing/common/buf"
 	"github.com/sagernet/sing/common/bufio"
 	M "github.com/sagernet/sing/common/metadata"
@@ -49,14 +51,19 @@ func (w *clientPacketReadWaiter) InitializeReadWaiter(options N.ReadWaitOptions)
 }
 
 func (w *clientPacketReadWaiter) WaitReadPacket() (buffer *buf.Buffer, destination M.Socksaddr, err error) {
-	buffer, err = w.readWaiter.WaitReadBuffer()
-	if err != nil {
-		return
+	for {
+		buffer, err = w.readWaiter.WaitReadBuffer()
+		if err != nil {
+			return nil, M.Socksaddr{}, err
+		}
+		destination, err = w.readPacket(buffer)
+		if err != nil {
+			buffer.Release()
+			if errors.Is(err, ErrPacketIdNotUnique) {
+				continue
+			}
+			return nil, M.Socksaddr{}, err
+		}
+		return buffer, destination, nil
 	}
-	destination, err = w.readPacket(buffer)
-	if err != nil {
-		buffer.Release()
-		return nil, M.Socksaddr{}, err
-	}
-	return
 }

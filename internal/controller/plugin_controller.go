@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -34,33 +35,28 @@ func (p *Plugin) Router(mux *http.ServeMux) {
 	mux.HandleFunc("/node/plugin/nftables/recreate-tables", p.recreateTables)
 }
 
-// sync accepts the plugin config push. The sing-box data plane has no plugin
-// engine and no torrent detection; shared lists (IP/ASN) and the ingress/egress
-// filters are resolved and applied to nftables, while torrent-blocker reports
-// stay empty and connection-drop whitelisting has no effect.
+// Only an explicit plugin:null revokes the active plugin. Missing or
+// malformed payloads must not silently remove existing rules or callbacks.
 func (p *Plugin) sync(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeMethodNotAllowed(w)
 		return
 	}
 	var body struct {
-		Plugin *struct {
-			Config app.PluginSpec `json:"config"`
-			UUID   string         `json:"uuid"`
-			Name   string         `json:"name"`
-		} `json:"plugin"`
+		Plugin json.RawMessage `json:"plugin"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeJSON(w, http.StatusOK, envelope{Response: map[string]any{"accepted": false}})
-		return
+	var plugin *struct {
+		Config *app.PluginSpec `json:"config"`
 	}
-	if body.Plugin == nil {
-		// Empty plugin push: tear down the firewall table.
-		ok := p.app.NftRecreateTables()
-		writeJSON(w, http.StatusOK, envelope{Response: map[string]any{"accepted": ok}})
-		return
+	ok := false
+	decoder := json.NewDecoder(r.Body)
+	if decoder.Decode(&body) == nil && decoder.Decode(new(json.RawMessage)) == io.EOF && json.Unmarshal(body.Plugin, &plugin) == nil {
+		if plugin == nil {
+			ok = p.app.ResetPlugins()
+		} else if plugin.Config != nil {
+			ok = p.app.SyncPlugins(*plugin.Config)
+		}
 	}
-	ok := p.app.SyncPlugins(body.Plugin.Config)
 	writeJSON(w, http.StatusOK, envelope{Response: map[string]any{"accepted": ok}})
 }
 
