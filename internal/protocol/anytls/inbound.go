@@ -46,6 +46,7 @@ type Options struct {
 type Inbound struct {
 	inbound.Adapter
 	tlsConfig     tls.ServerConfig
+	batchTLS      bool
 	router        adapter.ConnectionRouterEx
 	logger        logger.ContextLogger
 	listener      *listener.Listener
@@ -78,6 +79,7 @@ func newInbound(ctx context.Context, router adapter.Router, logger log.ContextLo
 			return nil, err
 		}
 		inbound.tlsConfig = tlsConfig
+		inbound.batchTLS = !options.TLS.KernelTx && !options.TLS.KernelRx
 	}
 
 	paddingScheme := padding.DefaultPaddingScheme
@@ -155,6 +157,11 @@ const tlsHandshakeTimeout = 10 * time.Second
 
 func (h *Inbound) acceptConnection(ctx context.Context, conn net.Conn, metadata adapter.InboundContext, onClose N.CloseHandlerFunc, release func()) {
 	if h.tlsConfig != nil {
+		var wire *recordConn
+		if h.batchTLS {
+			wire = &recordConn{Conn: conn}
+			conn = wire
+		}
 		tlsCtx, cancel := context.WithTimeout(ctx, tlsHandshakeTimeout)
 		tlsConn, err := tls.ServerHandshake(tlsCtx, conn, h.tlsConfig)
 		cancel()
@@ -164,6 +171,9 @@ func (h *Inbound) acceptConnection(ctx context.Context, conn net.Conn, metadata 
 			return
 		}
 		conn = tlsConn
+		if wire != nil {
+			conn = &frameTLSConn{Conn: tlsConn, wire: wire}
+		}
 	}
 	err := h.service.AuthenticateConnection(adapter.WithContext(ctx, &metadata), conn, metadata.Source, onClose, release)
 	if err != nil {

@@ -10,6 +10,7 @@ ARG GEOCHECK_VERSION=0.3.0-cn
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY third_party/sing-anytls ./third_party/sing-anytls
+COPY third_party/sing-shadowsocks2 ./third_party/sing-shadowsocks2
 # cache mount：与 aialloy 项目共用同一份 Go 模块缓存（同一 target 即共享），
 # 两边都依赖 xray/sing 生态，重复的模块只下载一次。
 RUN --mount=type=cache,target=/go/pkg/mod,sharing=locked \
@@ -46,7 +47,7 @@ RUN --mount=type=cache,target=/var/cache/apk,sharing=locked \
 
 FROM alpine:3.21
 
-ARG PACKAGE_VERSION=3.4.1.27
+ARG PACKAGE_VERSION=3.4.1.28
 ARG SOURCE_REVISION=unknown
 
 LABEL org.opencontainers.image.title="gosingbox" \

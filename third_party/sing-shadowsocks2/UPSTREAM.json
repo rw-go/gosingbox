@@ -1,0 +1,32 @@
+{
+  "module": "github.com/sagernet/sing-shadowsocks2",
+  "version": "v0.2.2-0.20260929152114-a69d1086332b",
+  "moduleSum": "h1:VH65QNqSHat2b+N3Rlzo5Qe44gRmQGwzY5atuy3D0A8=",
+  "localPatch": "rwnode.1",
+  "upstreamFiles": {
+    "LICENSE": "2f02b7486bcfa90d115c71a20437f3906b6fd5bef81c5dc0efd341399e89d0fd",
+    "README.md": "c25ebbd87100bc5d34b737490f6d0c06f9415f0fe524386df755ff5fc484e3ae",
+    "cipher/errors.go": "a26971edc69e3bf1f97398a6f799d6fc93fea571be69cbcb9217768ae6659bda",
+    "cipher/method.go": "7856e6a577395a3fa209282c5f76da6119e1f38f546a8f452a8865a51dafef4e",
+    "cipher/method_none.go": "9636c85115df1d3a23c7c9a8405057470708583f8bb8ca53cea24df09e39994e",
+    "cipher/method_none_wait.go": "a5390f0a7958d8e230929c29b6acf99241c3b05813ae316ec64809df8942e82a",
+    "cipher/method_registry.go": "a7be67ecad7b8abff146ea1a921f484816d5f23eeb517f0be2aa3a59f2fcd897",
+    "go.mod": "98c2e27e525b29345d3097cfd42da06f1f14715b10e0207580a36389999067e8",
+    "go.sum": "3839180f50816adcccaf7fc1739fc006e210a558e51cda4f857f3275304291db",
+    "internal/legacykey/key.go": "5688455cec89442969b4c1919f94f2c5a732e50e9682a408c0e58efc66fe367c",
+    "internal/shadowio/common.go": "5194826b5853090be2606d63a8e29f7b8149fa65f1b846260ae43d58b40a0144",
+    "internal/shadowio/reader.go": "06ef5885648c220ef810101b23a581227766afc3cbdddb5d4020a0d5082ec0de",
+    "internal/shadowio/writer.go": "6d76e38e3b27aad8d0e27404b32562319d0ad17d9d4298a179cb85f92e6358fd",
+    "shadowaead/method.go": "6b66cfa0e697bdda5c05a537944cc1f2c4b09166b3834896010738f0f16bdb63",
+    "shadowaead/method_wait.go": "443bec587b85e43c8bc13d6d1b2510b73f6ada0b01d02c25e3e3a092f9187659",
+    "shadowaead/protocol.go": "aff884ffd48cf878488d62ebd8eb3c3d811ff5eb1f304adb0300397addc8427e",
+    "shadowaead_2022/method.go": "c1000a3459014e4708cc5713133457924a1d795e651e5c1dac52038f675c7272",
+    "shadowaead_2022/method_wait.go": "f080b9f6da06c9349b28db37b00cf2ca687676b329077743fa2b2be455183804",
+    "shadowaead_2022/protocol.go": "4038b6bdfcfdc23d28704de6f0be96653748ca68be6c101a8650ac2941f23ab4",
+    "shadowaead_2022/slidingwindow.go": "5b594d3bea9e12cd7071d089531206041f8801b1e0307481c6755b591a8828da",
+    "shadowaead_2022/xor.go": "6886e10e9e9400d6c79069256807eee83b4fd498e98c8d8c4453a3b92eb6e967",
+    "shadowaead_2022/xor_go119.go": "68a311eaa801d9702d6fc517254825bd21e38d99c5531cd4a4be54ed1dc421ff",
+    "shadowsocks.go": "d7827a0460ada419b19d461c02e3f66e4eb926b689279514ee93300478bdf8f9",
+    "shadowstream/method.go": "412bd232ab326a05e18d12a112d86473eac30fcafcc6a870e0f5315c15852dcc"
+  }
+}

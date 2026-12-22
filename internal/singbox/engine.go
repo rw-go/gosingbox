@@ -142,6 +142,7 @@ func (e *Engine) startLocked(ctx context.Context, opts option.Options) error {
 		cancel()
 		return fmt.Errorf("create sing-box instance: %w", err)
 	}
+	managedanytls.TrackSS2022(instance.Router(), opts.Outbounds)
 	if err := instance.Start(); err != nil {
 		instance.Close()
 		cancel()

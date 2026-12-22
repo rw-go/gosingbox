@@ -199,3 +199,72 @@ func TestClientWriteBufferPreservesPadding(t *testing.T) {
 		t.Fatalf("unexpected padded frame %x", p)
 	}
 }
+
+type batchingSink struct {
+	frameSink
+	frame func([]byte) error
+}
+
+func (s batchingSink) WriteFrame(b []byte) error { return s.frame(b) }
+
+func TestFullBlockStream(t *testing.T) {
+	var normal, batch int
+	failure := errors.New("transport flush")
+	conn := batchingSink{
+		frameSink: frameSink{write: func(b []byte) (int, error) { normal++; return len(b), nil }},
+		frame: func(b []byte) error {
+			batch++
+			h := rawHeader(b[:7])
+			if h.Cmd() != cmdPSH || h.StreamID() != 1 || int(h.Length()) != maxFramePayload || len(b) != 7+maxFramePayload {
+				t.Fatalf("invalid full frame (%d bytes)", len(b))
+			}
+			for i, v := range b[7:] {
+				if v != byte(i) {
+					t.Fatalf("corrupt byte %d", i)
+				}
+			}
+			if batch == 2 {
+				return failure
+			}
+			return nil
+		},
+	}
+	sess := NewServerSession(conn, nil, nil, nil)
+	relay, direct := newStream(1, sess), newStream(2, sess)
+	relay.EnableFullFrames()
+	client := newStream(1, NewClientSession(conn, nil, nil))
+	client.EnableFullFrames()
+	unsupported := newStream(1, NewServerSession(conn.frameSink, nil, nil, nil))
+	unsupported.EnableFullFrames()
+	if client.WriterMTU() != 0 || direct.WriterMTU() != 0 || unsupported.WriterMTU() != 0 {
+		t.Fatal("changed size for an unrelated stream or transport")
+	}
+	o := N.NewReadWaitOptions(nil, bufio.NewExtendedWriter(relay))
+	if o.MTU != maxFramePayload || o.FrontHeadroom != 7 {
+		t.Fatalf("bad read options %+v", o)
+	}
+	small := o.NewBuffer()
+	small.Extend(7)
+	if err := relay.WriteBuffer(small); err != nil {
+		t.Fatal(err)
+	}
+	o.IncreaseBuffer = true
+	for _, want := range []error{nil, failure, os.ErrDeadlineExceeded} {
+		if want == os.ErrDeadlineExceeded {
+			relay.SetWriteDeadline(time.Now().Add(-time.Second))
+		}
+		b := o.NewBuffer()
+		if b.FreeLen() != maxFramePayload {
+			t.Fatalf("payload capacity %d", b.FreeLen())
+		}
+		for i := range b.Extend(maxFramePayload) {
+			b.Bytes()[i] = byte(i)
+		}
+		if err := relay.WriteBuffer(b); !errors.Is(err, want) || b.Cap() != 0 {
+			t.Fatalf("error %v, want %v, capacity %d", err, want, b.Cap())
+		}
+	}
+	if normal != 1 || batch != 2 {
+		t.Fatalf("regular writes %d, full frames %d", normal, batch)
+	}
+}

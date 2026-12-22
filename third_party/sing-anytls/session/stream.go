@@ -29,6 +29,7 @@ type Stream struct {
 	dieErr     atomic.Pointer[error]
 
 	reportOnce sync.Once
+	fullFrames atomic.Bool
 }
 
 // newStream initiates a Stream struct
@@ -79,6 +80,30 @@ func (s *Stream) FrontHeadroom() int {
 	return headerOverHeadSize
 }
 
+// FrameWriter can send the TLS records of one large frame together. The
+// session holds connLock throughout WriteFrame. Implementations must finish
+// the write synchronously, including any transport flush.
+type FrameWriter interface {
+	WriteFrame([]byte) error
+}
+
+// EnableFullFrames allows one complete length-prefixed upstream block to fit
+// alongside the PSH header. Call before starting the download copy loop.
+func (s *Stream) EnableFullFrames() {
+	if _, ok := s.sess.conn.(FrameWriter); ok && !s.sess.isClient {
+		s.fullFrames.Store(true)
+	}
+}
+
+// WriterMTU is the payload size. sing adds FrontHeadroom separately and
+// applies this hint only after the copy loop grows its buffer.
+func (s *Stream) WriterMTU() int {
+	if s.fullFrames.Load() {
+		return maxFramePayload
+	}
+	return 0
+}
+
 // WriteBuffer consumes the buffer, including on error. A normal server write
 // can prepend the header in place and pass the entire frame to TLS once.
 func (s *Stream) WriteBuffer(buffer *buf.Buffer) error {
@@ -92,6 +117,12 @@ func (s *Stream) WriteBuffer(buffer *buf.Buffer) error {
 	}
 	size := buffer.Len()
 	putDataHeader(buffer.ExtendHeader(headerOverHeadSize), s.id, size)
+	if size >= 32<<10 && s.fullFrames.Load() {
+		// Only server sessions can opt in. Padding and buffering are client-only.
+		s.sess.connLock.Lock()
+		defer s.sess.connLock.Unlock()
+		return s.sess.conn.(FrameWriter).WriteFrame(buffer.Bytes())
+	}
 	_, err := s.sess.writeConn(buffer.Bytes())
 	return err
 }
