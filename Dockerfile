@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG PACKAGE_VERSION=3.4.6.2
+ARG PACKAGE_VERSION=3.4.6.3
 
 FROM golang:1.26.5-alpine AS build
 

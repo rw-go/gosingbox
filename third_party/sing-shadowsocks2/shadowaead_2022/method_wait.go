@@ -2,6 +2,7 @@ package shadowaead_2022
 
 import (
 	"errors"
+	"math"
 
 	"github.com/sagernet/sing/common/buf"
 	"github.com/sagernet/sing/common/bufio"
@@ -12,11 +13,17 @@ import (
 var _ N.ReadWaiter = (*clientConn)(nil)
 
 func (c *clientConn) InitializeReadWaiter(options N.ReadWaitOptions) (needCopy bool) {
-	if c.reader == nil {
-		c.readWaitOptions = options
-		return options.NeedHeadroom()
+	c.readWaitOptions = options
+	if c.reader != nil {
+		c.reader.InitializeReadWaiter(options)
 	}
-	return c.reader.InitializeReadWaiter(options)
+	return options.NeedHeadroom() && !c.fullRecords()
+}
+
+// A full-size destination (e.g. AnyTLS) can take ownership of each
+// authenticated SS2022 payload, including space for its own framing.
+func (c *clientConn) fullRecords() bool {
+	return c.readWaitOptions.MTU >= math.MaxUint16 && c.readWaitOptions.NeedHeadroom()
 }
 
 func (c *clientConn) WaitReadBuffer() (buffer *buf.Buffer, err error) {
@@ -25,6 +32,9 @@ func (c *clientConn) WaitReadBuffer() (buffer *buf.Buffer, err error) {
 		if err != nil {
 			return
 		}
+	}
+	if c.fullRecords() {
+		return c.reader.WaitReadRecord()
 	}
 	return c.reader.WaitReadBuffer()
 }

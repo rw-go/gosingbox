@@ -33,7 +33,7 @@ var NodeVersion = "3.4.6"
 
 // PackageVersion is the release identifier displayed by the panel after
 // startup. Release builds set it from the archive or image version.
-var PackageVersion = "3.4.6.2"
+var PackageVersion = "3.4.6.3"
 
 // webhookTimeout mirrors the official send-webhook util's WEBHOOK_TIMEOUT_MS.
 const webhookTimeout = 5 * time.Second

@@ -28,7 +28,9 @@ type Reader struct {
 	payload         payloadReader
 	cipher          cipher.AEAD
 	nonce           []byte
+	header          [PacketLengthBufferSize + Overhead]byte
 	cache           *buf.Buffer
+	queued          [2]*buf.Buffer
 	readWaitOptions N.ReadWaitOptions
 }
 
@@ -152,32 +154,93 @@ func (r *Reader) WaitReadBuffer() (buffer *buf.Buffer, err error) {
 }
 
 func (r *Reader) readBuffer() (*buf.Buffer, error) {
-	buffer := buf.NewSize(PacketLengthBufferSize + Overhead)
-	_, err := buffer.ReadFullFrom(r.reader, buffer.FreeLen())
-	if err != nil {
+	return r.readRecord(N.ReadWaitOptions{})
+}
+
+// WaitReadRecord hands a complete payload to a writer that accepts the
+// maximum record size. A prior fixed response or partial Read still comes first.
+func (r *Reader) WaitReadRecord() (*buf.Buffer, error) {
+	for {
+		if cached := r.cache; cached != nil {
+			r.cache = nil
+			if !cached.IsEmpty() {
+				return r.readWaitOptions.Copy(cached), nil
+			}
+			cached.Release()
+		}
+		buffer, err := r.readRecord(r.readWaitOptions)
+		if err != nil || !buffer.IsEmpty() {
+			return buffer, err
+		}
 		buffer.Release()
+	}
+}
+
+// The two slots hold wire bytes, never unverified plaintext. All read
+// methods must drain these bytes before reading the transport again.
+func (r *Reader) popWire() *buf.Buffer {
+	b := r.queued[0]
+	r.queued[0], r.queued[1] = r.queued[1], nil
+	return b
+}
+
+func (r *Reader) drainWire(dst []byte) int {
+	n := 0
+	for len(dst) > n && r.queued[0] != nil {
+		b := r.queued[0]
+		k := copy(dst[n:], b.Bytes())
+		b.Advance(k)
+		n += k
+		if b.IsEmpty() {
+			r.popWire().Release()
+		}
+	}
+	return n
+}
+
+func (r *Reader) readRecord(options N.ReadWaitOptions) (*buf.Buffer, error) {
+	header := r.header[:]
+	n := r.drainWire(header)
+	if n < len(header) {
+		if _, err := io.ReadFull(r.reader, header[n:]); err != nil {
+			if n > 0 && err == io.EOF {
+				err = io.ErrUnexpectedEOF
+			}
+			return nil, err
+		}
+	}
+	if err := r.Decrypt(header, header); err != nil {
 		return nil, err
 	}
-	_, err = r.cipher.Open(buffer.Index(0), r.nonce, buffer.Bytes(), nil)
-	if err != nil {
-		buffer.Release()
+	length := int(binary.BigEndian.Uint16(header))
+	size := length + Overhead
+	// A fresh full block has room for the destination header where its
+	// encrypted length was. Never share a buffer with the following record.
+	b := r.queued[0]
+	if b != nil && b.Len() <= size && b.Start() >= options.FrontHeadroom &&
+		b.Cap()-b.Start() >= size+options.RearHeadroom {
+		r.popWire()
+	} else {
+		b = options.NewBufferSize(size)
+		if r.queued[0] != nil {
+			b.Truncate(r.drainWire(b.FreeBytes()))
+		}
+		options.PostReturn(b)
+	}
+	if b.Len() < size {
+		copied := b.Len()
+		if err := r.payload.readFull(r.reader, b.Extend(size-copied)); err != nil {
+			b.Release()
+			if copied > 0 && err == io.EOF {
+				err = io.ErrUnexpectedEOF
+			}
+			return nil, err
+		}
+	}
+	if err := r.Decrypt(b.Index(0), b.Bytes()); err != nil {
+		b.Release()
 		return nil, err
 	}
-	increaseNonce(r.nonce)
-	length := int(binary.BigEndian.Uint16(buffer.To(PacketLengthBufferSize)))
-	buffer.Release()
-	buffer = buf.NewSize(length + Overhead)
-	err = r.payload.readFull(r.reader, buffer.Extend(length+Overhead))
-	if err != nil {
-		buffer.Release()
-		return nil, err
-	}
-	_, err = r.cipher.Open(buffer.Index(0), r.nonce, buffer.Bytes(), nil)
-	if err != nil {
-		buffer.Release()
-		return nil, err
-	}
-	increaseNonce(r.nonce)
-	buffer.Truncate(length)
-	return buffer, nil
+	b.Truncate(length)
+	return b, nil
 }

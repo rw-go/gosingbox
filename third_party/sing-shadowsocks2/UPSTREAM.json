@@ -2,7 +2,7 @@
   "module": "github.com/sagernet/sing-shadowsocks2",
   "version": "v0.2.2-0.20261130040933-46f0d2cda3d6",
   "moduleSum": "h1:tsAY2wJFtiHSz43b/xomPtZ1C0EIRWPyz40ihbVkBts=",
-  "localPatch": "rwnode.2",
+  "localPatch": "rwnode.4",
   "upstreamFiles": {
     "LICENSE": "2f02b7486bcfa90d115c71a20437f3906b6fd5bef81c5dc0efd341399e89d0fd",
     "README.md": "c25ebbd87100bc5d34b737490f6d0c06f9415f0fe524386df755ff5fc484e3ae",

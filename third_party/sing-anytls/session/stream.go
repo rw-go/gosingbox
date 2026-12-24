@@ -117,7 +117,7 @@ func (s *Stream) WriteBuffer(buffer *buf.Buffer) error {
 	}
 	size := buffer.Len()
 	putDataHeader(buffer.ExtendHeader(headerOverHeadSize), s.id, size)
-	if size >= 32<<10 && s.fullFrames.Load() {
+	if size >= 16<<10 && s.fullFrames.Load() {
 		// Only server sessions can opt in. Padding and buffering are client-only.
 		s.sess.connLock.Lock()
 		defer s.sess.connLock.Unlock()

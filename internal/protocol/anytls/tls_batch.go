@@ -9,7 +9,7 @@ import (
 	"github.com/sagernet/sing/common/buf"
 )
 
-// frameTLSConn groups ciphertext from a single large AnyTLS frame. The
+// frameTLSConn groups ciphertext from one or two ready AnyTLS frames. The
 // session serializes application writes. No bytes are held for the next frame.
 type frameTLSConn struct {
 	net.Conn
@@ -27,20 +27,65 @@ func (c *frameTLSConn) Close() error {
 }
 
 func (c *frameTLSConn) WriteFrame(p []byte) error {
+	// Reserve room for record overhead without taking a full-size slab
+	// for a 16 KiB block. recordConn flushes on overflow.
+	storage := buf.Get(min(len(p)+512, buf.MaxPooledBufferSize))
+	defer buf.Put(storage)
+	return c.writeFrames(storage, p, nil)
+}
+
+var pairStorage = sync.Pool{New: func() any { return new([2 * buf.MaxPooledBufferSize]byte) }}
+
+// At full TLS record size a 65,535-byte payload plus a 7-byte PSH header
+// ends in a six-byte record. Move only that tail into the next frame's spare
+// headroom, leaving the concatenated byte stream unchanged. The TLS stack
+// retains control over record sizes, authentication and key updates.
+func (c *frameTLSConn) WriteFramePair(first, second *buf.Buffer) error {
+	const boundary = 4 * (16 << 10)
+	p := first.Bytes()
+	if tail := len(p) - boundary; tail > 0 {
+		if tail > second.Start() {
+			// A short final record flushes the batch. In this case start a
+			// fresh batch for the second frame instead of sending it unbatched.
+			if err := c.WriteFrame(p); err != nil {
+				return err
+			}
+			return c.WriteFrame(second.Bytes())
+		}
+		copy(second.ExtendHeader(tail), p[boundary:])
+		p = p[:boundary]
+	}
+
+	storage := pairStorage.Get().(*[2 * buf.MaxPooledBufferSize]byte)
+	defer pairStorage.Put(storage)
+	return c.writeFrames(storage[:], p, second.Bytes())
+}
+
+func (c *frameTLSConn) writeFrames(storage, p, q []byte) error {
 	c.inFrame.Store(true)
 	defer c.inFrame.Store(false)
-	storage := buf.Get(buf.MaxPooledBufferSize)
-	defer buf.Put(storage)
+
 	c.wire.mu.Lock()
 	c.wire.pending = storage[:0]
 	c.wire.mu.Unlock()
 
-	n, err := c.Conn.Write(p)
+	var err error
+	for _, data := range [2][]byte{p, q} {
+		if len(data) == 0 {
+			continue
+		}
+		var n int
+		n, err = c.Conn.Write(data)
+		if err != nil {
+			break
+		}
+		if n != len(data) {
+			err = io.ErrShortWrite
+			break
+		}
+	}
 	c.wire.mu.Lock()
 	defer c.wire.mu.Unlock()
-	if err == nil && n != len(p) {
-		err = io.ErrShortWrite
-	}
 	if err != nil {
 		c.wire.pending = nil
 		c.wire.err = err
